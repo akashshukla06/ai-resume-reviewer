@@ -1,0 +1,82 @@
+import streamlit as st
+import pdfplumber
+import openai
+import os
+
+# 🔑 Get API key from environment variable
+openai.api_key = os.getenv("OPENAI_API_KEY")
+
+# --- Helper: Extract text from PDF ---
+def extract_text_from_pdf(uploaded_file):
+    text = ""
+    with pdfplumber.open(uploaded_file) as pdf:
+        for page in pdf.pages:
+            page_text = page.extract_text()
+            if page_text:
+                text += page_text + "\n"
+    return text
+
+# --- Helper: Call OpenAI for resume review ---
+def review_resume(resume_text, job_description):
+    prompt = f"""
+    You are an expert career coach and recruiter.
+    Analyze the following resume for the given job description.
+
+    Job Description:
+    {job_description}
+
+    Resume:
+    {resume_text}
+
+    Provide feedback in the following format:
+    1. Missing Skills & Keywords
+    2. Strengths
+    3. Weaknesses
+    4. Section-wise Improvements (Education, Experience, Skills, Projects, etc.)
+    5. Suggestions to tailor resume better for the role
+    6. (Optional) Resume Score (0-100)
+    """
+
+    response = openai.ChatCompletion.create(
+        model="gpt-4",   # use "gpt-3.5-turbo" if you don’t have GPT-4 access
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.7,
+    )
+
+    return response["choices"][0]["message"]["content"]
+
+# --- Streamlit App ---
+def main():
+    st.set_page_config(page_title="AI Resume Reviewer", page_icon="📄", layout="wide")
+
+    st.title("📄 AI-Powered Resume Reviewer")
+    st.write("Upload your resume and job description to get AI-powered feedback.")
+
+    # Resume Upload
+    uploaded_file = st.file_uploader("Upload your Resume (PDF only)", type=["pdf"])
+    resume_text = ""
+
+    if uploaded_file:
+        resume_text = extract_text_from_pdf(uploaded_file)
+        st.success("✅ Resume uploaded successfully!")
+        with st.expander("📑 Extracted Resume Text"):
+            st.text_area("Resume Content", resume_text, height=200)
+
+    # Job Description Input
+    job_description = st.text_area("Paste the Job Description or Role", height=200)
+
+    # Review Button
+    if st.button("🔍 Review Resume"):
+        if resume_text and job_description:
+            with st.spinner("Analyzing resume... ⏳"):
+                try:
+                    feedback = review_resume(resume_text, job_description)
+                    st.subheader("✅ AI Feedback")
+                    st.write(feedback)
+                except Exception as e:
+                    st.error(f"Error: {e}")
+        else:
+            st.warning("⚠️ Please upload a resume and enter a job description.")
+
+if __name__ == "__main__":
+    main()
